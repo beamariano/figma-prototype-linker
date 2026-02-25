@@ -1,17 +1,13 @@
 {
-  "name": "prototype-linker",
-  "id": "prototype-linker",
+  "name": "figma-prototype-linker",
+  "id": "figma-prototype-linker",
   "api": "1.0.0",
   "main": "code.js",
   "capabilities": [],
   "enableProposedApi": false,
   "documentAccess": "dynamic-page",
-  "editorType": [
-    "figma"
-  ],
+  "editorType": ["figma"],
   "networkAccess": {
-    "allowedDomains": [
-      "none"
-    ]
+    "allowedDomains": ["none"]
   }
 }
