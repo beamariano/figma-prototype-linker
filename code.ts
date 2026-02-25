@@ -1,163 +1,212 @@
-// This file holds the main code for plugins. Code in this file has access to
-// the *figma document* via the figma global object.
-// You can access browser APIs in the <script> tag inside "ui.html" which has a
-// full browser environment (See https://www.figma.com/plugin-docs/how-plugins-run).
+type PluginMessage =
+  | { type: "search-source"; name: string }
+  | { type: "search-target"; name: string }
+  | { type: "get-variants"; id: string }
+  | { type: "get-reactions"; id: string }
+  | { type: "check-duplicate"; sourceId: string; targetId: string }
+  | { type: "connect"; sourceId: string; targetId: string }
+  | { type: "close" };
 
-// Runs this code if the plugin is run in Figma
-if (figma.editorType === "figma") {
-  // This plugin will open a window to prompt the user to enter a number, and
-  // it will then create that many rectangles on the screen.
-
-  // This shows the HTML page in "ui.html".
-  figma.showUI(__html__);
-
-  // Calls to "parent.postMessage" from within the HTML page will trigger this
-  // callback. The callback will be passed the "pluginMessage" property of the
-  // posted message.
-  figma.ui.onmessage = (msg: { type: string; count: number }) => {
-    // One way of distinguishing between different types of messages sent from
-    // your HTML page is to use an object with a "type" property like this.
-    if (msg.type === "create-shapes") {
-      // This plugin creates rectangles on the screen.
-      const numberOfRectangles = msg.count;
-
-      const nodes: SceneNode[] = [];
-      for (let i = 0; i < numberOfRectangles; i++) {
-        const rect = figma.createRectangle();
-        rect.x = i * 150;
-        rect.fills = [{ type: "SOLID", color: { r: 1, g: 0.5, b: 0 } }];
-        figma.currentPage.appendChild(rect);
-        nodes.push(rect);
-      }
-      figma.currentPage.selection = nodes;
-      figma.viewport.scrollAndZoomIntoView(nodes);
-    }
-
-    // Make sure to close the plugin when you're done. Otherwise the plugin will
-    // keep running, which shows the cancel button at the bottom of the screen.
-    figma.closePlugin();
-  };
+interface VariantProps {
+  [key: string]: string;
 }
 
-// Runs this code if the plugin is run in FigJam
-if (figma.editorType === "figjam") {
-  // This plugin will open a window to prompt the user to enter a number, and
-  // it will then create that many shapes and connectors on the screen.
-
-  // This shows the HTML page in "ui.html".
-  figma.showUI(__html__);
-
-  // Calls to "parent.postMessage" from within the HTML page will trigger this
-  // callback. The callback will be passed the "pluginMessage" property of the
-  // posted message.
-  figma.ui.onmessage = (msg: { type: string; count: number }) => {
-    // One way of distinguishing between different types of messages sent from
-    // your HTML page is to use an object with a "type" property like this.
-    if (msg.type === "create-shapes") {
-      // This plugin creates shapes and connectors on the screen.
-      const numberOfShapes = msg.count;
-
-      const nodes: SceneNode[] = [];
-      for (let i = 0; i < numberOfShapes; i++) {
-        const shape = figma.createShapeWithText();
-        // You can set shapeType to one of: 'SQUARE' | 'ELLIPSE' | 'ROUNDED_RECTANGLE' | 'DIAMOND' | 'TRIANGLE_UP' | 'TRIANGLE_DOWN' | 'PARALLELOGRAM_RIGHT' | 'PARALLELOGRAM_LEFT'
-        shape.shapeType = "ROUNDED_RECTANGLE";
-        shape.x = i * (shape.width + 200);
-        shape.fills = [{ type: "SOLID", color: { r: 1, g: 0.5, b: 0 } }];
-        figma.currentPage.appendChild(shape);
-        nodes.push(shape);
-      }
-
-      for (let i = 0; i < numberOfShapes - 1; i++) {
-        const connector = figma.createConnector();
-        connector.strokeWeight = 8;
-
-        connector.connectorStart = {
-          endpointNodeId: nodes[i].id,
-          magnet: "AUTO",
-        };
-
-        connector.connectorEnd = {
-          endpointNodeId: nodes[i + 1].id,
-          magnet: "AUTO",
-        };
-      }
-
-      figma.currentPage.selection = nodes;
-      figma.viewport.scrollAndZoomIntoView(nodes);
-    }
-
-    // Make sure to close the plugin when you're done. Otherwise the plugin will
-    // keep running, which shows the cancel button at the bottom of the screen.
-    figma.closePlugin();
-  };
+interface VariantItem {
+  id: string;
+  name: string;
+  props: VariantProps;
 }
 
-// Runs this code if the plugin is run in Slides
-if (figma.editorType === "slides") {
-  // This plugin will open a window to prompt the user to enter a number, and
-  // it will then create that many slides on the screen.
-
-  // This shows the HTML page in "ui.html".
-  figma.showUI(__html__);
-
-  // Calls to "parent.postMessage" from within the HTML page will trigger this
-  // callback. The callback will be passed the "pluginMessage" property of the
-  // posted message.
-  figma.ui.onmessage = (msg: { type: string; count: number }) => {
-    // One way of distinguishing between different types of messages sent from
-    // your HTML page is to use an object with a "type" property like this.
-    if (msg.type === "create-shapes") {
-      // This plugin creates slides and puts the user in grid view.
-      const numberOfSlides = msg.count;
-
-      const nodes: SlideNode[] = [];
-      for (let i = 0; i < numberOfSlides; i++) {
-        const slide = figma.createSlide();
-        nodes.push(slide);
-      }
-
-      figma.viewport.slidesView = "grid";
-      figma.currentPage.selection = nodes;
-    }
-
-    // Make sure to close the plugin when you're done. Otherwise the plugin will
-    // keep running, which shows the cancel button at the bottom of the screen.
-    figma.closePlugin();
-  };
+interface VariantInfo {
+  variants: VariantItem[];
+  currentProps: VariantProps;
+  componentSetName: string;
 }
 
-// Runs this code if the plugin is run in Buzz
-if (figma.editorType === "buzz") {
-  // This plugin will open a window to prompt the user to enter a number, and
-  // it will then create that many frames on the screen.
+interface SearchResult {
+  id: string;
+  name: string;
+  type: string;
+  hasVariants: boolean;
+}
 
-  // This shows the HTML page in "ui.html".
-  figma.showUI(__html__);
+figma.showUI(__html__, { width: 380, height: 560 });
 
-  // Calls to "parent.postMessage" from within the HTML page will trigger this
-  // callback. The callback will be passed the "pluginMessage" property of the
-  // posted message.
-  figma.ui.onmessage = (msg: { type: string; count: number }) => {
-    // One way of distinguishing between different types of messages sent from
-    // your HTML page is to use an object with a "type" property like this.
-    if (msg.type === "create-shapes") {
-      // This plugin creates frames and puts the user in grid view.
-      const numberOfFrames = msg.count;
+figma.ui.onmessage = async (msg: PluginMessage) => {
+  if (msg.type === "search-source") {
+    const results = searchNodes(msg.name);
+    figma.ui.postMessage({ type: "source-results", results });
+  }
 
-      const nodes: FrameNode[] = [];
-      for (let i = 0; i < numberOfFrames; i++) {
-        const frame = figma.buzz.createFrame();
-        nodes.push(frame);
+  if (msg.type === "search-target") {
+    const results = searchNodes(msg.name, true);
+    figma.ui.postMessage({ type: "target-results", results });
+  }
+
+  if (msg.type === "get-variants") {
+    const node = figma.getNodeById(msg.id);
+    if (!node) return;
+
+    let variantInfo: VariantInfo | null = null;
+
+    if (node.type === "INSTANCE" && node.mainComponent) {
+      const parent = node.mainComponent.parent;
+      if (parent && parent.type === "COMPONENT_SET") {
+        // It's a component with variants
+        const variants: VariantItem[] = parent.children.map((c) => {
+          const props: VariantProps = {};
+          c.name.split(", ").forEach((pair) => {
+            const [key, val] = pair.split("=");
+            if (key && val) props[key.trim()] = val.trim();
+          });
+          return { id: c.id, name: c.name, props };
+        });
+        // Get current variant props
+        const currentProps: VariantProps = {};
+        node.mainComponent.name.split(", ").forEach((pair) => {
+          const [key, val] = pair.split("=");
+          if (key && val) currentProps[key.trim()] = val.trim();
+        });
+        variantInfo = { variants, currentProps, componentSetName: parent.name };
       }
-
-      figma.viewport.canvasView = "grid";
-      figma.currentPage.selection = nodes;
-      figma.viewport.scrollAndZoomIntoView(nodes);
+    } else if (
+      node.type === "COMPONENT" &&
+      node.parent &&
+      node.parent.type === "COMPONENT_SET"
+    ) {
+      const parent = node.parent;
+      const variants: VariantItem[] = parent.children.map((c) => {
+        const props: VariantProps = {};
+        c.name.split(", ").forEach((pair) => {
+          const [key, val] = pair.split("=");
+          if (key && val) props[key.trim()] = val.trim();
+        });
+        return { id: c.id, name: c.name, props };
+      });
+      const currentProps: VariantProps = {};
+      node.name.split(", ").forEach((pair) => {
+        const [key, val] = pair.split("=");
+        if (key && val) currentProps[key.trim()] = val.trim();
+      });
+      variantInfo = { variants, currentProps, componentSetName: parent.name };
     }
 
-    // Make sure to close the plugin when you're done. Otherwise the plugin will
-    // keep running, which shows the cancel button at the bottom of the screen.
-    figma.closePlugin();
-  };
+    figma.ui.postMessage({ type: "variant-info", id: msg.id, variantInfo });
+  }
+
+  if (msg.type === "get-reactions") {
+    const node = figma.getNodeById(msg.id);
+    const count = node && "reactions" in node ? node.reactions.length : 0;
+    figma.ui.postMessage({ type: "existing-reactions", count });
+  }
+
+  if (msg.type === "check-duplicate") {
+    const sourceNode = figma.getNodeById(msg.sourceId);
+    const targetNode = figma.getNodeById(msg.targetId);
+    if (sourceNode && targetNode && "reactions" in sourceNode) {
+      const duplicate = sourceNode.reactions.some(
+        (r) =>
+          r.action?.type === "NODE" &&
+          r.action?.destinationId === msg.targetId &&
+          r.trigger?.type === "ON_CLICK",
+      );
+      if (duplicate) {
+        figma.ui.postMessage({
+          type: "duplicate-warning",
+          sourceName: sourceNode.name,
+          targetName: targetNode.name,
+        });
+      }
+    }
+  }
+
+  if (msg.type === "connect") {
+    const sourceNode = figma.getNodeById(msg.sourceId);
+    const targetNode = figma.getNodeById(msg.targetId);
+
+    if (!sourceNode || !targetNode) {
+      figma.ui.postMessage({
+        type: "error",
+        message: "Could not find source or target node.",
+      });
+      return;
+    }
+
+    // Check if target is a valid destination (frame, component, etc.)
+    if (
+      !["FRAME", "COMPONENT", "COMPONENT_SET", "GROUP", "INSTANCE"].includes(
+        targetNode.type,
+      )
+    ) {
+      figma.ui.postMessage({
+        type: "error",
+        message: "Target must be a Frame or Component.",
+      });
+      return;
+    }
+
+    if (!("reactions" in sourceNode)) {
+      figma.ui.postMessage({ type: "error", message: "Source node does not support reactions." });
+      return;
+    }
+
+    try {
+      const reaction: Reaction = {
+        action: {
+          type: "NODE",
+          destinationId: msg.targetId,
+          navigation: "NAVIGATE",
+          transition: null,
+          preserveScrollPosition: false,
+        },
+        trigger: { type: "ON_CLICK" },
+      };
+
+      // Get existing reactions and add the new one
+      const existing = sourceNode.reactions ?? [];
+      sourceNode.reactions = [...existing, reaction];
+
+      figma.ui.postMessage({
+        type: "success",
+        message: `✓ Linked "${sourceNode.name}" → "${targetNode.name}" on click.`,
+      });
+    } catch (e) {
+      figma.ui.postMessage({ type: "error", message: `Failed: ${(e as Error).message}` });
+    }
+  }
+
+  if (msg.type === "close") figma.closePlugin();
+};
+
+function searchNodes(name: string, framesOnly = false): SearchResult[] {
+  const results: SearchResult[] = [];
+  const lowerName = name.toLowerCase().trim();
+
+  function walk(node: SceneNode): void {
+    if (node.name.toLowerCase().includes(lowerName)) {
+      if (
+        !framesOnly ||
+        ["FRAME", "COMPONENT", "COMPONENT_SET", "GROUP", "INSTANCE"].includes(
+          node.type,
+        )
+      ) {
+        results.push({
+          id: node.id,
+          name: node.name,
+          type: node.type,
+          hasVariants:
+            (node.type === "INSTANCE" &&
+              node.mainComponent?.parent?.type === "COMPONENT_SET") ||
+            (node.type === "COMPONENT" &&
+              node.parent?.type === "COMPONENT_SET"),
+        });
+      }
+    }
+    if ("children" in node) {
+      node.children.forEach(walk);
+    }
+  }
+
+  figma.currentPage.children.forEach(walk);
+  return results.slice(0, 30); // Limit results
 }

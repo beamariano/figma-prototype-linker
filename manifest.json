@@ -1,13 +1,17 @@
 {
-  "name": "Figma Plugin Template",
-  "id": "1605867731624734226",
+  "name": "prototype-linker",
+  "id": "prototype-linker",
   "api": "1.0.0",
   "main": "code.js",
   "capabilities": [],
   "enableProposedApi": false,
   "documentAccess": "dynamic-page",
-  "editorType": ["figma", "figjam", "slides", "buzz"],
+  "editorType": [
+    "figma"
+  ],
   "networkAccess": {
-    "allowedDomains": ["none"]
+    "allowedDomains": [
+      "none"
+    ]
   }
 }

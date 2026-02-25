@@ -1,7 +1,7 @@
 {
-  "name": "Figma-Plugin-Template",
+  "name": "figma-prototype-linker",
   "version": "1.0.0",
-  "description": "Your Figma Plugin",
+  "description": "A Figma plugin",
   "main": "code.js",
   "scripts": {
     "dev": "esbuild code.ts --bundle --outfile=code.js --target=es6",
@@ -12,7 +12,7 @@
     "lint:fix": "eslint --ext .ts,.tsx --ignore-pattern node_modules --fix ."
   },
   "author": "",
-  "license": "",
+  "license": "MIT",
   "devDependencies": {
     "@figma/eslint-plugin-figma-plugins": "^1.0.0",
     "@figma/plugin-typings": "^1.123.0",

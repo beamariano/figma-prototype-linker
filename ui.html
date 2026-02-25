@@ -1,17 +1,396 @@
-<h2>Shape Creator</h2>
-<p>Count: <input id="count" type="number" value="5"></p>
-<button id="create">Create</button>
-<button id="cancel">Cancel</button>
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Inter, -apple-system, sans-serif; font-size: 12px; color: #1a1a1a; background: #fff; }
+
+  .status-bar {
+    background: #f7f7f7; border-bottom: 1px solid #eee;
+    padding: 7px 14px; display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: #555; min-height: 32px; transition: background 0.2s;
+  }
+  .status-bar.idle { color: #999; }
+  .status-bar.searching { background: #fafaf0; color: #7a6a00; }
+  .status-bar.ready { background: #f0fdf4; color: #166534; }
+  .status-bar.warning { background: #fffbeb; color: #92400e; }
+  .status-bar.error-state { background: #fff1f2; color: #991b1b; }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #ccc; }
+  .status-bar.idle .status-dot { background: #ccc; }
+  .status-bar.searching .status-dot { background: #f59e0b; animation: pulse 1s infinite; }
+  .status-bar.ready .status-dot { background: #22c55e; }
+  .status-bar.warning .status-dot { background: #f59e0b; }
+  .status-bar.error-state .status-dot { background: #ef4444; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .inner { padding: 14px 16px 16px; }
+  h2 { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .subtitle { color: #999; font-size: 11px; margin-bottom: 16px; }
+
+  .section { margin-bottom: 14px; }
+  .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .section label { font-weight: 500; color: #333; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .btn-clear-section { font-size: 10px; color: #aaa; background: none; border: none; cursor: pointer; padding: 2px 4px; }
+  .btn-clear-section:hover { color: #ef4444; }
+
+  .search-row { display: flex; gap: 6px; }
+  input[type="text"] {
+    flex: 1; padding: 7px 10px; border: 1px solid #e0e0e0; border-radius: 6px;
+    font-size: 12px; outline: none; transition: border 0.15s; background: #fafafa;
+  }
+  input[type="text"]:focus { border-color: #7B61FF; background: #fff; }
+
+  button {
+    padding: 7px 12px; border: none; border-radius: 6px; font-size: 12px;
+    cursor: pointer; font-weight: 500; transition: all 0.15s;
+  }
+  .btn-search { background: #f0f0f0; color: #444; }
+  .btn-search:hover { background: #e0e0e0; }
+
+  .results-list {
+    border: 1px solid #eee; border-radius: 6px; max-height: 120px;
+    overflow-y: auto; margin-top: 6px;
+  }
+  .result-item {
+    padding: 7px 10px; cursor: pointer; display: flex; align-items: center;
+    gap: 6px; border-bottom: 1px solid #f5f5f5; transition: background 0.1s;
+  }
+  .result-item:last-child { border-bottom: none; }
+  .result-item:hover { background: #f7f5ff; }
+  .result-item.selected { background: #ede9ff; }
+  .result-name { font-weight: 500; flex: 1; font-size: 12px; }
+  .result-type { font-size: 10px; color: #aaa; background: #f0f0f0; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
+  .badge-variant { font-size: 10px; color: #7B61FF; background: #ede9ff; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
+
+  .variant-section {
+    background: #faf9ff; border: 1px solid #e0d9ff; border-radius: 8px;
+    padding: 10px 12px; margin-top: 8px;
+  }
+  .variant-title { font-weight: 600; color: #7B61FF; margin-bottom: 8px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .variant-prop { margin-bottom: 7px; }
+  .variant-prop:last-child { margin-bottom: 0; }
+  .variant-prop label { display: block; font-size: 11px; color: #666; margin-bottom: 4px; font-weight: 500; }
+  .variant-options { display: flex; flex-wrap: wrap; gap: 4px; }
+  .variant-btn {
+    padding: 3px 9px; border: 1px solid #ddd; border-radius: 5px;
+    font-size: 11px; background: #fff; cursor: pointer; color: #444;
+  }
+  .variant-btn:hover { border-color: #7B61FF; color: #7B61FF; }
+  .variant-btn.active { background: #7B61FF; color: #fff; border-color: #7B61FF; }
+
+  .selected-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px;
+    padding: 5px 9px; margin-top: 6px; font-size: 11px; color: #166534;
+  }
+
+  .reactions-notice {
+    font-size: 10px; color: #888; background: #f5f5f5; border-radius: 5px;
+    padding: 4px 8px; margin-top: 6px; display: flex; align-items: center; gap: 5px;
+  }
+
+  .divider { border: none; border-top: 1px solid #f0f0f0; margin: 14px 0; }
+
+  .toast {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 9px 11px; border-radius: 7px; font-size: 11px;
+    margin-top: 10px; line-height: 1.4;
+    animation: slideIn 0.2s ease;
+  }
+  @keyframes slideIn { from { opacity:0; transform:translateY(-4px) } to { opacity:1; transform:translateY(0) } }
+  .toast.success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+  .toast.error   { background: #fff1f2; color: #991b1b; border: 1px solid #fecdd3; }
+  .toast.warning { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+  .toast.info    { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+  .toast-icon { font-size: 13px; flex-shrink: 0; margin-top: 1px; }
+  .toast-body { flex: 1; }
+  .toast-title { font-weight: 600; margin-bottom: 2px; }
+  .toast-msg { opacity: 0.85; }
+  .toast-close { background: none; border: none; cursor: pointer; opacity: 0.4; font-size: 13px; padding: 0; line-height: 1; flex-shrink: 0; }
+  .toast-close:hover { opacity: 0.8; }
+
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .btn-cancel { flex: 1; padding: 9px; background: #f5f5f5; color: #555; border-radius: 7px; font-size: 12px; }
+  .btn-cancel:hover { background: #ffe4e6; color: #991b1b; }
+  .btn-connect { flex: 2; padding: 9px; background: #7B61FF; color: white; border-radius: 7px; font-size: 12px; }
+  .btn-connect:hover { background: #6a52e0; }
+  .btn-connect:disabled { background: #d1d5db; color: #9ca3af; cursor: not-allowed; }
+
+  .empty { padding: 10px; text-align: center; color: #bbb; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<div class="status-bar idle" id="statusBar">
+  <div class="status-dot"></div>
+  <span id="statusText">Ready — search for a source to get started</span>
+</div>
+
+<div class="inner">
+  <h2>Prototype Linker</h2>
+  <p class="subtitle">Creates On Click links — always appends, never overwrites existing flows</p>
+
+  <!-- SOURCE -->
+  <div class="section">
+    <div class="section-header">
+      <label>① Source — Frame, Layer or Component</label>
+      <button class="btn-clear-section" onclick="clearSource()">✕ clear</button>
+    </div>
+    <div class="search-row">
+      <input type="text" id="sourceInput" placeholder="Search by name…" />
+      <button class="btn-search" onclick="searchSource()">Search</button>
+    </div>
+    <div id="sourceResults"></div>
+    <div id="variantSection"></div>
+    <div id="sourceSelected"></div>
+    <div id="sourceReactions"></div>
+  </div>
+
+  <hr class="divider">
+
+  <!-- TARGET -->
+  <div class="section">
+    <div class="section-header">
+      <label>② Target — Destination Frame</label>
+      <button class="btn-clear-section" onclick="clearTarget()">✕ clear</button>
+    </div>
+    <div class="search-row">
+      <input type="text" id="targetInput" placeholder="Search by name…" />
+      <button class="btn-search" onclick="searchTarget()">Search</button>
+    </div>
+    <div id="targetResults"></div>
+    <div id="targetSelected"></div>
+  </div>
+
+  <div class="actions">
+    <button class="btn-cancel" onclick="cancelAll()">Cancel</button>
+    <button class="btn-connect" id="connectBtn" disabled onclick="connect()">Connect →</button>
+  </div>
+
+  <div id="toastArea"></div>
+</div>
+
 <script>
+  let selectedSource = null;
+  let selectedTarget = null;
+  let variantData = null;
+  let selectedVariantProps = {};
 
-document.getElementById('create').onclick = () => {
-  const textbox = document.getElementById('count');
-  const count = parseInt(textbox.value, 10);
-  parent.postMessage({ pluginMessage: { type: 'create-shapes', count } }, '*')
-}
+  function setStatus(state, text) {
+    const bar = document.getElementById('statusBar');
+    bar.className = 'status-bar ' + state;
+    document.getElementById('statusText').textContent = text;
+  }
 
-document.getElementById('cancel').onclick = () => {
-  parent.postMessage({ pluginMessage: { type: 'cancel' } }, '*')
-}
+  const toastIcons = { success: '✓', error: '✕', warning: '⚠', info: 'ℹ' };
+  function showToast(type, title, msg, autoDismiss = true) {
+    const id = 'toast-' + Date.now();
+    document.getElementById('toastArea').innerHTML = `
+      <div class="toast ${type}" id="${id}">
+        <span class="toast-icon">${toastIcons[type]}</span>
+        <div class="toast-body">
+          <div class="toast-title">${title}</div>
+          ${msg ? `<div class="toast-msg">${msg}</div>` : ''}
+        </div>
+        <button class="toast-close" onclick="document.getElementById('${id}').remove()">✕</button>
+      </div>`;
+    if (autoDismiss && type === 'success') setTimeout(() => document.getElementById(id)?.remove(), 4000);
+  }
+  function clearToasts() { document.getElementById('toastArea').innerHTML = ''; }
 
+  document.getElementById('sourceInput').addEventListener('keydown', e => { if (e.key === 'Enter') searchSource(); });
+  document.getElementById('targetInput').addEventListener('keydown', e => { if (e.key === 'Enter') searchTarget(); });
+
+  function searchSource() {
+    const name = document.getElementById('sourceInput').value.trim();
+    if (!name) { showToast('warning', 'Enter a name', 'Type a layer or component name first.', false); return; }
+    setStatus('searching', `Searching for "${name}"…`);
+    clearToasts();
+    parent.postMessage({ pluginMessage: { type: 'search-source', name } }, '*');
+  }
+
+  function searchTarget() {
+    const name = document.getElementById('targetInput').value.trim();
+    if (!name) { showToast('warning', 'Enter a name', 'Type a frame name first.', false); return; }
+    setStatus('searching', `Searching for "${name}"…`);
+    clearToasts();
+    parent.postMessage({ pluginMessage: { type: 'search-target', name } }, '*');
+  }
+
+  function selectSource(item) {
+    selectedSource = item;
+    selectedVariantProps = {};
+    variantData = null;
+    clearToasts();
+    document.querySelectorAll('#sourceResults .result-item').forEach(el => el.classList.remove('selected'));
+    document.getElementById('src-' + item.id)?.classList.add('selected');
+    document.getElementById('variantSection').innerHTML = '';
+    document.getElementById('sourceSelected').innerHTML = '';
+    document.getElementById('sourceReactions').innerHTML = '';
+
+    if (item.hasVariants) {
+      setStatus('searching', 'Loading variant properties…');
+      parent.postMessage({ pluginMessage: { type: 'get-variants', id: item.id } }, '*');
+    } else {
+      showSourceChip();
+      setStatus('ready', `Source: "${item.name}" — now pick a target`);
+    }
+    parent.postMessage({ pluginMessage: { type: 'get-reactions', id: item.id } }, '*');
+    updateConnectBtn();
+  }
+
+  function selectTarget(item) {
+    selectedTarget = item;
+    clearToasts();
+    document.querySelectorAll('#targetResults .result-item').forEach(el => el.classList.remove('selected'));
+    document.getElementById('tgt-' + item.id)?.classList.add('selected');
+    document.getElementById('targetSelected').innerHTML =
+      `<div class="selected-chip">✓ Target: <strong>${item.name}</strong>&nbsp;<span style="opacity:0.5">${item.type}</span></div>`;
+    setStatus('ready', 'Both selected — ready to connect');
+    updateConnectBtn();
+    if (selectedSource) {
+      parent.postMessage({ pluginMessage: { type: 'check-duplicate', sourceId: selectedSource.id, targetId: item.id } }, '*');
+    }
+  }
+
+  function showSourceChip() {
+    const variantLabel = Object.keys(selectedVariantProps).length
+      ? ' — ' + Object.entries(selectedVariantProps).map(([k,v]) => `${k}=${v}`).join(', ') : '';
+    document.getElementById('sourceSelected').innerHTML =
+      `<div class="selected-chip">✓ Source: <strong>${selectedSource.name}</strong>${variantLabel}</div>`;
+  }
+
+  function connect() {
+    if (!selectedSource || !selectedTarget) return;
+    let sourceId = selectedSource.id;
+    if (variantData && Object.keys(selectedVariantProps).length > 0) {
+      const match = variantData.variants.find(v =>
+        Object.entries(selectedVariantProps).every(([k, val]) => v.props[k] === val));
+      if (match) sourceId = match.id;
+    }
+    setStatus('searching', 'Creating prototype link…');
+    clearToasts();
+    parent.postMessage({ pluginMessage: { type: 'connect', sourceId, targetId: selectedTarget.id } }, '*');
+  }
+
+  function cancelAll() {
+    clearSource(); clearTarget(); clearToasts();
+    setStatus('idle', 'Cancelled — search for a source to start again');
+  }
+
+  function clearSource() {
+    selectedSource = null; variantData = null; selectedVariantProps = {};
+    document.getElementById('sourceInput').value = '';
+    ['sourceResults','variantSection','sourceSelected','sourceReactions'].forEach(id => {
+      document.getElementById(id).innerHTML = '';
+    });
+    updateConnectBtn();
+    if (!selectedTarget) setStatus('idle', 'Ready — search for a source to get started');
+  }
+
+  function clearTarget() {
+    selectedTarget = null;
+    document.getElementById('targetInput').value = '';
+    document.getElementById('targetResults').innerHTML = '';
+    document.getElementById('targetSelected').innerHTML = '';
+    updateConnectBtn();
+    setStatus(selectedSource ? 'ready' : 'idle',
+      selectedSource ? `Source: "${selectedSource.name}" — now pick a target` : 'Ready — search for a source to get started');
+  }
+
+  function updateConnectBtn() {
+    document.getElementById('connectBtn').disabled = !(selectedSource && selectedTarget);
+  }
+
+  function renderVariants(variantInfo) {
+    variantData = variantInfo;
+    if (!variantInfo) { showSourceChip(); setStatus('ready', 'Source selected — now pick a target'); return; }
+    const propMap = {};
+    variantInfo.variants.forEach(v => {
+      Object.entries(v.props).forEach(([k, val]) => {
+        if (!propMap[k]) propMap[k] = new Set();
+        propMap[k].add(val);
+      });
+    });
+    selectedVariantProps = { ...variantInfo.currentProps };
+    let html = `<div class="variant-section"><div class="variant-title">⚡ Variants — ${variantInfo.componentSetName}</div>`;
+    Object.entries(propMap).forEach(([key, vals]) => {
+      html += `<div class="variant-prop"><label>${key}</label><div class="variant-options">`;
+      vals.forEach(val => {
+        const active = selectedVariantProps[key] === val ? ' active' : '';
+        html += `<button class="variant-btn${active}" onclick="selectVariantProp('${key}','${val}',this)">${val}</button>`;
+      });
+      html += `</div></div>`;
+    });
+    html += `</div>`;
+    document.getElementById('variantSection').innerHTML = html;
+    showSourceChip();
+    setStatus('ready', 'Source selected with variants — now pick a target');
+  }
+
+  function selectVariantProp(key, val, btn) {
+    selectedVariantProps[key] = val;
+    btn.closest('.variant-options').querySelectorAll('.variant-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    showSourceChip();
+  }
+
+  function renderList(containerId, items, selectFn, idPrefix) {
+    const container = document.getElementById(containerId);
+    if (!items.length) {
+      container.innerHTML = `<div class="results-list"><div class="empty">No layers found with that name</div></div>`;
+      setStatus('warning', 'No results — try a different name');
+      return;
+    }
+    let html = `<div class="results-list">`;
+    items.forEach(item => {
+      const vb = item.hasVariants ? `<span class="badge-variant">variants</span>` : '';
+      html += `<div class="result-item" id="${idPrefix}${item.id}" onclick='(${selectFn.toString()})(${JSON.stringify(item)})'>
+        <span class="result-name">${item.name}</span>${vb}
+        <span class="result-type">${item.type}</span>
+      </div>`;
+    });
+    html += `</div>`;
+    container.innerHTML = html;
+  }
+
+  window.onmessage = (event) => {
+    const msg = event.data.pluginMessage;
+    if (!msg) return;
+
+    if (msg.type === 'source-results') {
+      renderList('sourceResults', msg.results, selectSource, 'src-');
+      document.getElementById('variantSection').innerHTML = '';
+      document.getElementById('sourceSelected').innerHTML = '';
+      selectedSource = null; updateConnectBtn();
+      if (msg.results.length) setStatus('idle', `${msg.results.length} result(s) — pick one`);
+    }
+    if (msg.type === 'target-results') {
+      renderList('targetResults', msg.results, selectTarget, 'tgt-');
+      document.getElementById('targetSelected').innerHTML = '';
+      selectedTarget = null; updateConnectBtn();
+      if (msg.results.length) setStatus(selectedSource ? 'ready' : 'idle', `${msg.results.length} result(s) — pick one`);
+    }
+    if (msg.type === 'variant-info') renderVariants(msg.variantInfo);
+
+    if (msg.type === 'existing-reactions' && msg.count > 0) {
+      document.getElementById('sourceReactions').innerHTML =
+        `<div class="reactions-notice">ℹ This layer already has ${msg.count} prototype link${msg.count > 1 ? 's' : ''} — new link will be appended</div>`;
+    }
+    if (msg.type === 'duplicate-warning') {
+      showToast('warning', 'Link already exists', `"${msg.sourceName}" already links to "${msg.targetName}" on click.`, false);
+      setStatus('warning', 'Duplicate detected — this connection already exists');
+    }
+    if (msg.type === 'success') {
+      showToast('success', 'Link created!', msg.message);
+      setStatus('ready', 'Connected! Create another or hit Cancel to close.');
+    }
+    if (msg.type === 'error') {
+      showToast('error', 'Something went wrong', msg.message, false);
+      setStatus('error-state', 'Error — see details below');
+    }
+  };
 </script>
+</body>
+</html>
